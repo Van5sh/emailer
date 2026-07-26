@@ -1,0 +1,5 @@
+email,subject,body
+alice@example.com,Welcome,Hello Alice
+alice@example.com,Reminder,Complete your profile
+bob@example.com,Welcome,Hello Bob
+charlie@example.com,Update,Your account was updated
