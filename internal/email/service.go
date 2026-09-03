@@ -17,18 +17,18 @@ func NewEmailService(validator EmailValidator, sender EmailSender) *EmailService
 	}
 }
 
-func (s *EmailService) SendEmail(to string, subject string, body string) error {
-	if !s.validator.ValidateEmail(to) {
-		return fmt.Errorf("invalid recipient email: %s", to)
+func (s *EmailService) SendEmail(message Email) error {
+	if !s.validator.ValidateEmail(message.To) {
+		return fmt.Errorf("invalid recipient email: %s", message.To)
 	}
 
-	if strings.TrimSpace(subject) == "" {
+	if strings.TrimSpace(message.Subject) == "" {
 		return fmt.Errorf("subject cannot be empty")
 	}
 
-	if strings.TrimSpace(body) == "" {
+	if strings.TrimSpace(message.Body) == "" {
 		return fmt.Errorf("body cannot be empty")
 	}
 
-	return s.sender.SendEmail(to, subject, body)
+	return s.sender.SendEmail(message)
 }

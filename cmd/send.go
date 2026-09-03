@@ -10,10 +10,12 @@ import (
 )
 
 var (
-	to      string
-	subject string
-	body    string
-	count   int
+	to       string
+	subject  string
+	body     string
+	template string
+	data     []string
+	count    int
 )
 
 const maxSendCount = 100
@@ -40,6 +42,16 @@ var sendCmd = &cobra.Command{
 			return fmt.Errorf("count must not exceed %d", maxSendCount)
 		}
 
+		templateData, err := parseTemplateData(data)
+		if err != nil {
+			return err
+		}
+
+		messageBody, isHTML, err := resolveMessageBody(body, template, templateData)
+		if err != nil {
+			return err
+		}
+
 		validator := email.NewValidator()
 		sender := email.NewSMTPSender(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SenderEmail)
 		service := email.NewEmailService(validator, sender)
@@ -53,7 +65,12 @@ var sendCmd = &cobra.Command{
 			fmt.Printf("Recipient: %s\n", recipient)
 
 			for attempt := 1; attempt <= count; attempt++ {
-				if err := service.SendEmail(recipient, subject, body); err != nil {
+				if err := service.SendEmail(email.Email{
+					To:      recipient,
+					Subject: subject,
+					Body:    messageBody,
+					IsHTML:  isHTML,
+				}); err != nil {
 					fmt.Printf("[%d/%d] Failed: %v\n", attempt, count, err)
 					if firstErr == nil {
 						firstErr = fmt.Errorf("failed to send email to %s (%d/%d): %w", recipient, attempt, count, err)
@@ -102,15 +119,52 @@ func parseRecipients(value string) ([]string, error) {
 	return recipients, nil
 }
 
+func resolveMessageBody(body string, templatePath string, templateData map[string]string) (string, bool, error) {
+	trimmedBody := strings.TrimSpace(body)
+	trimmedTemplatePath := strings.TrimSpace(templatePath)
+
+	switch {
+	case trimmedBody == "" && trimmedTemplatePath == "":
+		return "", false, fmt.Errorf("either body or template is required")
+	case trimmedBody != "" && trimmedTemplatePath != "":
+		return "", false, fmt.Errorf("use either body or template, not both")
+	case trimmedTemplatePath != "":
+		contents, err := email.RenderTemplateFile(trimmedTemplatePath, templateData)
+		if err != nil {
+			return "", false, err
+		}
+
+		return contents, true, nil
+	default:
+		return trimmedBody, false, nil
+	}
+}
+
+func parseTemplateData(values []string) (map[string]string, error) {
+	data := make(map[string]string, len(values))
+	for _, value := range values {
+		key, content, found := strings.Cut(value, "=")
+		key = strings.TrimSpace(key)
+		if !found || key == "" {
+			return nil, fmt.Errorf("invalid template data %q: use key=value", value)
+		}
+
+		data[key] = content
+	}
+
+	return data, nil
+}
+
 func init() {
 	sendCmd.Flags().StringVarP(&to, "to", "t", "", "Recipient email address")
 	sendCmd.Flags().StringVarP(&subject, "subject", "s", "", "Email subject")
 	sendCmd.Flags().StringVarP(&body, "body", "b", "", "Email body")
+	sendCmd.Flags().StringVar(&template, "template", "", "HTML template file path")
+	sendCmd.Flags().StringArrayVar(&data, "data", nil, "Template value in key=value form; may be repeated")
 	sendCmd.Flags().IntVarP(&count, "count", "c", 1, "Number of emails to send")
 
 	_ = sendCmd.MarkFlagRequired("to")
 	_ = sendCmd.MarkFlagRequired("subject")
-	_ = sendCmd.MarkFlagRequired("body")
 
 	rootCmd.AddCommand(sendCmd)
 }

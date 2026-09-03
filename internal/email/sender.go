@@ -7,7 +7,7 @@ import (
 )
 
 type EmailSender interface {
-	SendEmail(to string, subject string, body string) error
+	SendEmail(message Email) error
 }
 
 type SMTPSender struct {
@@ -28,22 +28,26 @@ func NewSMTPSender(host string, port string, username string, password string, f
 	}
 }
 
-func (s *SMTPSender) SendEmail(to string, subject string, body string) error {
+func (s *SMTPSender) SendEmail(message Email) error {
 	addr := s.host + ":" + s.port
 	auth := smtp.PlainAuth("", s.username, s.password, s.host)
+	contentType := "text/plain"
+	if message.IsHTML {
+		contentType = "text/html"
+	}
 
-	message := strings.Join([]string{
+	mimeMessage := strings.Join([]string{
 		"From: " + s.from,
-		"To: " + to,
-		"Subject: " + subject,
+		"To: " + message.To,
+		"Subject: " + message.Subject,
 		"MIME-Version: 1.0",
-		"Content-Type: text/plain; charset=UTF-8",
+		"Content-Type: " + contentType + "; charset=UTF-8",
 		"",
-		body,
+		message.Body,
 		"",
 	}, "\r\n")
 
-	if err := smtp.SendMail(addr, auth, s.from, []string{to}, []byte(message)); err != nil {
+	if err := smtp.SendMail(addr, auth, s.from, []string{message.To}, []byte(mimeMessage)); err != nil {
 		return fmt.Errorf("failed to send email: %w", err)
 	}
 

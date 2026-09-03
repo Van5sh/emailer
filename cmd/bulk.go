@@ -9,7 +9,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var bulkFile string
+var (
+	bulkFile     string
+	bulkTemplate string
+)
 
 var bulkCmd = &cobra.Command{
 	Use:   "bulk",
@@ -20,7 +23,7 @@ var bulkCmd = &cobra.Command{
 			return err
 		}
 
-		emails, err := csvreader.ReadEmails(bulkFile)
+		emails, err := csvreader.ReadEmails(bulkFile, bulkTemplate)
 		if err != nil {
 			return err
 		}
@@ -33,7 +36,7 @@ var bulkCmd = &cobra.Command{
 		failureCount := 0
 
 		for index, message := range emails {
-			if err := service.SendEmail(message.To, message.Subject, message.Body); err != nil {
+			if err := service.SendEmail(message); err != nil {
 				failureCount++
 				fmt.Printf("[%d] Failed for %s: %v\n", index+1, message.To, err)
 				continue
@@ -57,6 +60,7 @@ var bulkCmd = &cobra.Command{
 
 func init() {
 	bulkCmd.Flags().StringVarP(&bulkFile, "file", "f", "", "CSV file path")
+	bulkCmd.Flags().StringVar(&bulkTemplate, "template", "", "HTML template file path used for every CSV row")
 	_ = bulkCmd.MarkFlagRequired("file")
 	rootCmd.AddCommand(bulkCmd)
 }
